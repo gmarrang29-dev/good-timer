@@ -169,7 +169,8 @@
             </div>
 
             <!-- Controller Buttons Layout -->
-            <div class="grid grid-cols-4 gap-2 md:gap-4">
+            <!-- 이중 터치 오류 방지를 위해 id="controller-container" 추가 및 부드러운 전환 효과 적용 -->
+            <div id="controller-container" class="grid grid-cols-4 gap-2 md:gap-4 transition-all duration-300">
                 
                 <!-- 1. 종료 및 결과 (왼쪽 첫 번째) -->
                 <button id="btn-stop" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-4 px-2 rounded-2xl transition duration-150 flex flex-col items-center justify-center gap-1.5 shadow-sm border border-slate-200">
@@ -179,7 +180,7 @@
 
                 <!-- 2. 건너뛰기 (왼쪽 두 번째 - 실패 처리) -->
                 <button id="btn-skip" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-4 px-2 rounded-2xl transition duration-150 flex flex-col items-center justify-center gap-1.5 shadow-sm border border-rose-200">
-                    <i class="fa-solid fa-forward-step text-lg text-rose-500 animate-pulse"></i>
+                    <i class="fa-solid fa-forward-step text-lg text-rose-500"></i>
                     <span class="text-xs md:text-sm">건너뛰기</span>
                 </button>
 
@@ -344,6 +345,7 @@
         let timeLeft = limitTime;
         let isPaused = false;
         let showLiveLog = true; // 실시간 구간로그 표시 여부
+        let isTransitioning = false; // 버튼 오오버랩/더블클릭 방지용 쿨타임 플래그
         
         let startQuestionNum = 1;
         let currentQuestionNum = 1;
@@ -380,7 +382,8 @@
         const liveLogBox = document.getElementById('live-log-box');
         const liveLogList = document.getElementById('live-log-list');
 
-        // Buttons
+        // Buttons and Container
+        const controllerContainer = document.getElementById('controller-container');
         const btnStop = document.getElementById('btn-stop');
         const btnSkip = document.getElementById('btn-skip');
         const btnPause = document.getElementById('btn-pause');
@@ -543,6 +546,20 @@
             }
         }
 
+        // --- 1초 오터치 방지 프리즈 쿨다운 활성화 ---
+        function triggerCooldown() {
+            isTransitioning = true;
+            // 컨트롤러 버튼들의 입력을 완전 차단하고 투명도를 낮춤
+            controllerContainer.classList.add('pointer-events-none', 'opacity-40');
+            timerStatusText.textContent = "기록 처리 중...";
+            
+            setTimeout(() => {
+                isTransitioning = false;
+                controllerContainer.classList.remove('pointer-events-none', 'opacity-40');
+                timerStatusText.textContent = isPaused ? "일시정지됨" : "진행 중";
+            }, 1000); // 정확히 1000ms(1초) 프리즈
+        }
+
         // --- Core Timer Flow ---
         function startTimer() {
             if (timerInterval) clearInterval(timerInterval);
@@ -567,6 +584,7 @@
         }
 
         function handleTimeout() {
+            if (isTransitioning) return; // 이전 트랜지션 중이면 차단
             clearInterval(timerInterval);
             playBeep('timeout');
             
@@ -574,6 +592,7 @@
             logProblem(currentQuestionNum, spentTime, 'unknown');
             showToast(`${currentQuestionNum}번 시간 초과! (모르는 문제 기록됨)`, 'error');
 
+            triggerCooldown(); // 1초 간 전자기적 더블클릭 방지
             moveToNextQuestion();
         }
 
@@ -635,6 +654,7 @@
         }
 
         function togglePause() {
+            if (isTransitioning) return; // 프리즈 기간에는 제어 차단
             isPaused = !isPaused;
             playBeep('click');
             
@@ -649,6 +669,7 @@
             }
         }
 
+        // 일시정지 비활성화 UI
         function resetPauseStateUI() {
             pauseIconContainer.innerHTML = `<i class="fa-solid fa-pause"></i>`;
             pauseText.textContent = "일시정지";
@@ -659,6 +680,7 @@
 
         // --- Complete Problem Before Limit (오른쪽 버튼 클릭) ---
         function completeCurrentQuestion() {
+            if (isTransitioning) return; // 프리즈 기간 작동 금지
             clearInterval(timerInterval);
             playBeep('complete');
 
@@ -666,11 +688,13 @@
             logProblem(currentQuestionNum, spentTime, 'known');
             showToast(`${currentQuestionNum}번 문제 풀이 성공! (아는 문제 기록)`, 'success');
 
+            triggerCooldown(); // 1초 간 전기적 무력화 작동
             moveToNextQuestion();
         }
 
         // --- Skip (Fail) Problem ---
         function skipCurrentQuestion() {
+            if (isTransitioning) return; // 프리즈 기간 작동 금지
             clearInterval(timerInterval);
             playBeep('timeout');
 
@@ -678,6 +702,7 @@
             logProblem(currentQuestionNum, spentTime, 'unknown');
             showToast(`${currentQuestionNum}번 문제를 건너뛰었습니다. (모르는 문제 기록)`, 'error');
 
+            triggerCooldown(); // 1초 간 전기적 무력화 작동
             moveToNextQuestion();
         }
 
@@ -817,7 +842,7 @@
                     scales: {
                         y: {
                             beginAtZero: true,
-                            max: limitTime, // 동적 한계 시간 적용
+                            max: limitTime, 
                             ticks: {
                                 stepSize: limitTime >= 120 ? 60 : 15,
                                 callback: function(value) {
@@ -848,7 +873,6 @@
                 return;
             }
 
-            // 제한 시간 계산 (초 단위 변환)
             limitTime = parsedLimitMinutes * 60;
             timeLeft = limitTime;
 
@@ -886,6 +910,7 @@
 
         // 4. 풀이 완료 (오른쪽)
         btnComplete.addEventListener('click', () => {
+            if (isTransitioning) return; // 프리즈 중이면 입력 전면 차단
             if (isPaused) {
                 showToast("현재 타이머가 일시정지 상태입니다. 다시 재생 후 완료해주세요.", "error");
                 return;
@@ -895,6 +920,7 @@
 
         // 2. 건너뛰기 (왼쪽 두 번째)
         btnSkip.addEventListener('click', async () => {
+            if (isTransitioning) return; // 프리즈 중이면 입력 전면 차단
             if (isPaused) {
                 showToast("현재 타이머가 일시정지 상태입니다. 다시 재생 후 건너뛰어주세요.", "error");
                 return;
@@ -911,6 +937,7 @@
 
         // 1. 종료 및 결과 (왼쪽 첫 번째)
         btnStop.addEventListener('click', async () => {
+            if (isTransitioning) return; // 프리즈 중이면 클릭 무시
             const confirmed = await showConfirm({
                 title: "풀이 완료 및 분석 종료",
                 message: "정말로 진행 중인 문제 측정을 종료하고 누적 통계 분석 결과를 보시겠습니까?",
