@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>효율적인 수학 문제 풀이 타이머</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js for Stats -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;800&display=swap');
+        body {
+            font-family: 'Pretendard', sans-serif;
+        }
+        /* Circular Progress Animation */
+        .circle-bg {
+            fill: none;
+            stroke: #e2e8f0;
+            stroke-width: 8;
+        }
+        .circle-progress {
+            fill: none;
+            stroke: #3b82f6;
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.1s linear, stroke 0.3s ease;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+        .circle-progress.warning {
+            stroke: #ef4444;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800 flex flex-col justify-between">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 py-4 px-6 sticky top-0 z-50 shadow-sm">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-600 text-white p-2 rounded-lg">
+                    <i class="fa-solid fa-square-root-variable text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 tracking-tight">수학 5분 컷 타이머</h1>
+                    <p class="text-xs text-slate-500">5분 안에 풀면 아는 문제, 넘어가면 모르는 문제!</p>
+                </div>
+            </div>
+            <div id="active-badge" class="hidden px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-xs font-semibold flex items-center gap-1.5 animate-pulse">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                측정 중
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-4xl w-full mx-auto p-4 md:p-6 flex-grow flex flex-col justify-center">
+        
+        <!-- 1. Setup Screen (시작 번호 입력) -->
+        <div id="setup-screen" class="bg-white rounded-2xl shadow-xl p-8 border border-slate-100 max-w-md mx-auto w-full transition-all duration-300 transform">
+            <div class="text-center mb-6">
+                <div class="inline-flex p-4 bg-blue-50 text-blue-600 rounded-full mb-3">
+                    <i class="fa-solid fa-calculator text-3xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-900">문제 풀이 시작하기</h2>
+                <p class="text-slate-500 text-sm mt-1">오늘 풀기 시작할 첫 번째 문제 번호를 입력하세요.</p>
+            </div>
+
+            <div class="space-y-5">
+                <div>
+                    <label for="start-num" class="block text-sm font-semibold text-slate-700 mb-2">시작 문제 번호</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-hashtag"></i>
+                        </div>
+                        <input type="number" id="start-num" value="1" min="1" class="block w-full pl-10 pr-3 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-lg font-semibold text-slate-800" placeholder="예: 1">
+                    </div>
+                </div>
+
+                <!-- ON/OFF 옵션 토글 추가 -->
+                <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100">
+                    <div>
+                        <span class="text-sm font-bold text-slate-800 block">실시간 구간 기록 표시</span>
+                        <span class="text-xs text-slate-400">타이머 밑에 실시간으로 기록을 쌓아 보여줍니다.</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" id="toggle-live-log" checked class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                    </label>
+                </div>
+
+                <button id="btn-start" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3.5 px-4 rounded-xl transition duration-150 flex items-center justify-center gap-2 shadow-lg shadow-blue-100">
+                    <i class="fa-solid fa-play"></i>
+                    타이머 시작하기
+                </button>
+            </div>
+
+            <div class="mt-6 border-t border-slate-100 pt-4">
+                <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">타이머 규칙</h3>
+                <ul class="text-xs text-slate-500 space-y-1 list-disc list-inside">
+                    <li>한 문제당 풀이 시간 제한은 <strong class="text-blue-600">5분(300초)</strong>입니다.</li>
+                    <li>5분 전에 풀고 <strong class="text-slate-700">완료 버튼</strong>을 누르면 <strong class="text-emerald-600">아는 문제</strong>로 기록됩니다.</li>
+                    <li>풀기 어렵다면 <strong class="text-rose-600">건너뛰기 버튼</strong>을 통해 바로 실패 처리 후 패스할 수 있습니다.</li>
+                    <li>5분이 지나면 자동으로 <strong class="text-rose-600">모르는 문제</strong>로 기록되고 다음 문제로 넘어갑니다.</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 2. Active Timer Screen -->
+        <div id="timer-screen" class="hidden space-y-6 max-w-2xl mx-auto w-full transition-all duration-300">
+            
+            <!-- Current Status Card -->
+            <div class="bg-white rounded-2xl shadow-md border border-slate-100 p-6 flex items-center justify-between">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md">CURRENT</span>
+                    <h2 class="text-3xl font-extrabold text-slate-900 mt-2">
+                        현재 <span id="current-question-num" class="text-blue-600">1</span>번 문제
+                    </h2>
+                </div>
+                <div class="text-right">
+                    <span class="text-xs text-slate-400 block">현재 세션 누적</span>
+                    <span class="text-lg font-semibold text-slate-700"><span id="session-count" class="text-slate-900 font-bold">0</span>개 완료</span>
+                </div>
+            </div>
+
+            <!-- Timer Visualization Card -->
+            <div class="bg-white rounded-2xl shadow-lg border border-slate-100 p-8 flex flex-col items-center justify-center relative overflow-hidden">
+                
+                <!-- Circular Timer SVG -->
+                <div class="relative w-64 h-64 md:w-72 md:h-72">
+                    <svg class="w-full h-full" viewBox="0 0 100 100">
+                        <circle class="circle-bg" cx="50" cy="50" r="42" />
+                        <circle id="progress-bar" class="circle-progress" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="0" />
+                    </svg>
+                    <!-- Time Display inside circle -->
+                    <div class="absolute inset-0 flex flex-col items-center justify-center">
+                        <span id="time-display" class="text-5xl md:text-6xl font-black text-slate-800 tracking-tight">05:00</span>
+                        <span id="timer-status-text" class="text-xs font-semibold text-slate-400 mt-2 uppercase tracking-widest">진행 중</span>
+                    </div>
+                </div>
+
+                <!-- Custom Notification Banner for Time Warning -->
+                <div id="warning-banner" class="hidden mt-4 px-4 py-2 bg-rose-50 text-rose-600 rounded-lg text-xs font-medium flex items-center gap-1.5">
+                    <i class="fa-solid fa-triangle-exclamation animate-bounce"></i>
+                    제한 시간이 1분 남았습니다! 서두르세요!
+                </div>
+            </div>
+
+            <!-- Controller Buttons Layout -->
+            <!-- 4개의 버튼으로 완벽 구성 (Grid-cols-4로 깔끔하게 정렬) -->
+            <div class="grid grid-cols-4 gap-2 md:gap-4">
+                
+                <!-- 1. 종료 및 결과 (왼쪽 첫 번째) -->
+                <button id="btn-stop" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-4 px-2 rounded-2xl transition duration-150 flex flex-col items-center justify-center gap-1.5 shadow-sm border border-slate-200">
+                    <i class="fa-solid fa-flag-checkered text-lg text-slate-500"></i>
+                    <span class="text-xs md:text-sm">종료 및 결과</span>
+                </button>
+
+                <!-- 2. 건너뛰기 (왼쪽 두 번째 - 실패 처리) -->
+                <button id="btn-skip" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-4 px-2 rounded-2xl transition duration-150 flex flex-col items-center justify-center gap-1.5 shadow-sm border border-rose-200">
+                    <i class="fa-solid fa-forward-step text-lg text-rose-500 animate-pulse"></i>
+                    <span class="text-xs md:text-sm">건너뛰기</span>
+                </button>
+
+                <!-- 3. 일시정지 (가운데) -->
+                <button id="btn-pause" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-4 px-2 rounded-2xl transition duration-150 flex flex-col items-center justify-center gap-1.5 shadow-md shadow-amber-100">
+                    <span id="pause-icon-container" class="text-lg">
+                        <i class="fa-solid fa-pause"></i>
+                    </span>
+                    <span id="pause-text" class="text-xs md:text-sm">일시정지</span>
+                </button>
+
+                <!-- 4. 풀이 완료 (오른쪽) -->
+                <button id="btn-complete" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 px-2 rounded-2xl transition duration-150 flex flex-col items-center justify-center gap-1.5 shadow-md shadow-emerald-100">
+                    <i class="fa-solid fa-circle-check text-lg"></i>
+                    <span class="text-xs md:text-sm">풀이 완료</span>
+                </button>
+
+            </div>
+
+            <!-- 실시간 풀이 기록 (구간 기록) -->
+            <div id="live-log-box" class="hidden bg-white rounded-2xl shadow-md border border-slate-100 p-5">
+                <h3 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
+                    <i class="fa-solid fa-stopwatch text-blue-500"></i>
+                    실시간 풀이 기록 (구간 기록)
+                </h3>
+                <div class="max-h-56 overflow-y-auto pr-1 space-y-2 text-sm" id="live-log-list">
+                    <!-- JS에서 실시간 구간 로그 동적 삽입 -->
+                    <div class="text-center py-6 text-slate-400 text-xs italic" id="live-log-placeholder">
+                        문제를 풀거나 초과되면 이곳에 구간 기록이 실시간으로 누적됩니다.
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 3. Report Screen (통계 및 기록 확인) -->
+        <div id="report-screen" class="hidden space-y-6 transition-all duration-300">
+            
+            <div class="bg-white rounded-2xl shadow-xl p-6 border border-slate-100">
+                <div class="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-slate-100 gap-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-900">오늘의 수학 풀이 리포트</h2>
+                        <p class="text-slate-500 text-sm">기록된 오답 노트를 활용해 취약한 부분을 학습하세요.</p>
+                    </div>
+                    <button id="btn-restart" class="self-start md:self-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-5 rounded-xl transition duration-150 flex items-center gap-2 text-sm shadow-md">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        새 타이머 시작
+                    </button>
+                </div>
+
+                <!-- Summary Cards Grid -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 text-center">
+                        <span class="text-xs font-semibold text-slate-400 block mb-1">총 시도 문제</span>
+                        <span id="stat-total" class="text-2xl font-bold text-slate-900">0개</span>
+                    </div>
+                    <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100 text-center">
+                        <span class="text-xs font-semibold text-emerald-600 block mb-1">아는 문제 (성공)</span>
+                        <span id="stat-known" class="text-2xl font-bold text-emerald-700">0개</span>
+                    </div>
+                    <div class="bg-rose-50 p-4 rounded-xl border border-rose-100 text-center">
+                        <span class="text-xs font-semibold text-rose-500 block mb-1">모르는 문제 (실패/초과)</span>
+                        <span id="stat-unknown" class="text-2xl font-bold text-rose-700">0개</span>
+                    </div>
+                    <div class="bg-blue-50 p-4 rounded-xl border border-blue-100 text-center">
+                        <span class="text-xs font-semibold text-blue-600 block mb-1">평균 풀이 시간</span>
+                        <span id="stat-avg-time" class="text-2xl font-bold text-blue-700">0초</span>
+                    </div>
+                </div>
+
+                <!-- Charts and Insights Section -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+                    <!-- Chart Container -->
+                    <div class="border border-slate-100 p-4 rounded-xl bg-slate-50 flex flex-col justify-between">
+                        <h3 class="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-1.5">
+                            <i class="fa-solid fa-chart-pie text-blue-500"></i>
+                            정답 비율 분석
+                        </h3>
+                        <div class="w-full max-w-[200px] mx-auto my-auto relative">
+                            <canvas id="ratioChart" class="w-full h-full"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Time Stats Chart -->
+                    <div class="border border-slate-100 p-4 rounded-xl bg-slate-50 flex flex-col justify-between">
+                        <h3 class="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-1.5">
+                            <i class="fa-solid fa-chart-line text-emerald-500"></i>
+                            문제별 풀이 시간 흐름 (초)
+                        </h3>
+                        <div class="w-full h-48">
+                            <canvas id="timeLineChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Problem Records Log Table -->
+            <div class="bg-white rounded-2xl shadow-xl p-6 border border-slate-100">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-list-check text-slate-500"></i>
+                        상세 문제 로그 목록
+                    </h3>
+                    <span class="text-xs text-slate-400">* 시간 초과 및 건너뛰기 시 자동으로 실패 기록됩니다.</span>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-100">
+                    <table class="min-w-full divide-y divide-slate-100 text-left">
+                        <thead class="bg-slate-50 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                            <tr>
+                                <th class="px-6 py-3.5">문제 번호</th>
+                                <th class="px-6 py-3.5">상태</th>
+                                <th class="px-6 py-3.5">소요 시간</th>
+                                <th class="px-6 py-3.5">결과 시간</th>
+                            </tr>
+                        </thead>
+                        <tbody id="records-tbody" class="divide-y divide-slate-100 text-sm text-slate-600">
+                            <!-- JS Dynamically Inserts rows here -->
+                            <tr class="no-records-row">
+                                <td colspan="4" class="px-6 py-8 text-center text-slate-400">
+                                    <i class="fa-solid fa-folder-open text-3xl mb-2 block"></i>
+                                    기록된 풀이 로그가 없습니다.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Custom Modal for Confirmation (Alert/Confirm 대체용 고품격 모달) -->
+    <div id="custom-confirm-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100 transform scale-95 transition-all duration-200">
+            <div class="text-center">
+                <div id="modal-icon" class="inline-flex p-3.5 rounded-full mb-4">
+                    <!-- Icon injected by JS -->
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900">제목</h3>
+                <p id="modal-message" class="text-sm text-slate-500 mt-2 leading-relaxed">상세 메시지</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-6">
+                <button id="modal-cancel-btn" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition">취소</button>
+                <button id="modal-confirm-btn" class="py-2.5 px-4 text-white font-semibold rounded-xl text-sm transition">확인</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Message Area -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-slate-400 py-6 px-6 text-center text-xs mt-12">
+        <p>© 2026 수학 5분 타이머. 효율적인 시간 관리로 수학적 사고력을 키우세요!</p>
+    </footer>
+
+    <script>
+        // --- Timer State variables ---
+        const LIMIT_TIME = 300; // 5분 = 300초
+        let timerInterval = null;
+        let timeLeft = LIMIT_TIME;
+        let isPaused = false;
+        let showLiveLog = true; // 실시간 구간로그 표시 여부
+        
+        let startQuestionNum = 1;
+        let currentQuestionNum = 1;
+        
+        // Logs array: { number: Number, spentTime: Number, status: 'known'|'unknown', timestamp: String }
+        let problemLogs = []; 
+
+        // Charts references
+        let ratioChart = null;
+        let timeLineChart = null;
+
+        // Custom Modal Promise resolver
+        let modalResolve = null;
+
+        // --- DOM Elements ---
+        const setupScreen = document.getElementById('setup-screen');
+        const timerScreen = document.getElementById('timer-screen');
+        const reportScreen = document.getElementById('report-screen');
+
+        const inputStartNum = document.getElementById('start-num');
+        const toggleLiveLog = document.getElementById('toggle-live-log');
+        const btnStart = document.getElementById('btn-start');
+        
+        const activeBadge = document.getElementById('active-badge');
+        const spanCurrentQNum = document.getElementById('current-question-num');
+        const spanSessionCount = document.getElementById('session-count');
+        const timeDisplay = document.getElementById('time-display');
+        const progressBar = document.getElementById('progress-bar');
+        const timerStatusText = document.getElementById('timer-status-text');
+        const warningBanner = document.getElementById('warning-banner');
+
+        // Live Log DOM Elements
+        const liveLogBox = document.getElementById('live-log-box');
+        const liveLogList = document.getElementById('live-log-list');
+
+        // Buttons
+        const btnStop = document.getElementById('btn-stop');
+        const btnSkip = document.getElementById('btn-skip');
+        const btnPause = document.getElementById('btn-pause');
+        const btnComplete = document.getElementById('btn-complete');
+        const btnRestart = document.getElementById('btn-restart');
+        
+        const pauseIconContainer = document.getElementById('pause-icon-container');
+        const pauseText = document.getElementById('pause-text');
+
+        // Custom Modal DOM Elements
+        const confirmModal = document.getElementById('custom-confirm-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalIcon = document.getElementById('modal-icon');
+        const modalConfirmBtn = document.getElementById('modal-confirm-btn');
+        const modalCancelBtn = document.getElementById('modal-cancel-btn');
+
+        // Statistics Elements
+        const statTotal = document.getElementById('stat-total');
+        const statKnown = document.getElementById('stat-known');
+        const statUnknown = document.getElementById('stat-unknown');
+        const statAvgTime = document.getElementById('stat-avg-time');
+        const recordsTbody = document.getElementById('records-tbody');
+        const toastContainer = document.getElementById('toast-container');
+
+        // --- Custom Confirmation Modal Helper ---
+        function showConfirm({ title, message, type = 'info' }) {
+            return new Promise((resolve) => {
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+                
+                if (type === 'danger') {
+                    modalIcon.className = "inline-flex p-3.5 rounded-full mb-4 bg-rose-50 text-rose-600";
+                    modalIcon.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-xl animate-bounce"></i>`;
+                    modalConfirmBtn.className = "py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl text-sm transition shadow-lg shadow-rose-100";
+                } else {
+                    modalIcon.className = "inline-flex p-3.5 rounded-full mb-4 bg-blue-50 text-blue-600";
+                    modalIcon.innerHTML = `<i class="fa-solid fa-circle-question text-xl"></i>`;
+                    modalConfirmBtn.className = "py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm transition shadow-lg shadow-blue-100";
+                }
+
+                confirmModal.classList.remove('hidden');
+                modalResolve = resolve;
+            });
+        }
+
+        modalConfirmBtn.addEventListener('click', () => {
+            confirmModal.classList.add('hidden');
+            if (modalResolve) modalResolve(true);
+        });
+
+        modalCancelBtn.addEventListener('click', () => {
+            confirmModal.classList.add('hidden');
+            if (modalResolve) modalResolve(false);
+        });
+
+        // --- Sounds (Synthesized oscillator frequency API) ---
+        function playBeep(type) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                
+                if (type === 'complete') {
+                    osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+                    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); // E5
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.25);
+                } else if (type === 'timeout') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(330, ctx.currentTime); // E4
+                    osc.frequency.setValueAtTime(220, ctx.currentTime + 0.15); // A3
+                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.4);
+                } else if (type === 'click') {
+                    osc.frequency.setValueAtTime(440, ctx.currentTime); // A4
+                    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.1);
+                }
+            } catch (e) {
+                console.log("Audio API issue (user interaction needed)", e);
+            }
+        }
+
+        // --- Custom Toast Notifications ---
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            toast.className = `flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-white font-medium text-sm transition-all duration-300 transform translate-y-2 opacity-0 pointer-events-auto max-w-sm`;
+            
+            if (type === 'success') {
+                toast.classList.add('bg-emerald-600');
+                toast.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>${message}</span>`;
+            } else if (type === 'error') {
+                toast.classList.add('bg-rose-600');
+                toast.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <span>${message}</span>`;
+            } else {
+                toast.classList.add('bg-slate-800');
+                toast.innerHTML = `<i class="fa-solid fa-info"></i> <span>${message}</span>`;
+            }
+
+            toastContainer.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            // Auto dismiss
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 3000);
+        }
+
+        // --- Timer Helper Functions ---
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function formatSpentTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            if (mins > 0) {
+                return `${mins}분 ${secs}초`;
+            }
+            return `${secs}초`;
+        }
+
+        function updateTimerUI() {
+            timeDisplay.textContent = formatTime(timeLeft);
+            
+            const circumference = 2 * Math.PI * 42;
+            const progressRatio = timeLeft / LIMIT_TIME;
+            const offset = circumference * (1 - progressRatio);
+            progressBar.style.strokeDashoffset = offset;
+
+            if (timeLeft <= 60) {
+                progressBar.classList.add('warning');
+                timeDisplay.classList.add('text-rose-600');
+                warningBanner.classList.remove('hidden');
+            } else {
+                progressBar.classList.remove('warning');
+                timeDisplay.classList.remove('text-rose-600');
+                warningBanner.classList.add('hidden');
+            }
+        }
+
+        // --- Core Timer Flow ---
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timeLeft = LIMIT_TIME;
+            isPaused = false;
+            updateTimerUI();
+            resetPauseStateUI();
+            
+            activeBadge.classList.remove('hidden');
+            timerStatusText.textContent = "진행 중";
+
+            timerInterval = setInterval(() => {
+                if (!isPaused) {
+                    timeLeft--;
+                    updateTimerUI();
+
+                    if (timeLeft <= 0) {
+                        handleTimeout();
+                    }
+                }
+            }, 1000);
+        }
+
+        function handleTimeout() {
+            clearInterval(timerInterval);
+            playBeep('timeout');
+            
+            const spentTime = LIMIT_TIME; 
+            logProblem(currentQuestionNum, spentTime, 'unknown');
+            showToast(`${currentQuestionNum}번 시간 초과! (모르는 문제 기록됨)`, 'error');
+
+            moveToNextQuestion();
+        }
+
+        function logProblem(number, spentSeconds, status) {
+            const now = new Date();
+            const timestamp = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            
+            const newLog = {
+                number: number,
+                spentTime: spentSeconds,
+                status: status,
+                timestamp: timestamp
+            };
+            
+            problemLogs.push(newLog);
+            spanSessionCount.textContent = problemLogs.length;
+
+            if (showLiveLog) {
+                appendLiveLogUI(newLog);
+            }
+        }
+
+        function appendLiveLogUI(log) {
+            const placeholder = document.getElementById('live-log-placeholder');
+            if (placeholder) {
+                placeholder.remove();
+            }
+
+            const isSuccess = log.status === 'known';
+            const statusBg = isSuccess ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100';
+            const statusText = isSuccess ? '성공' : '실패(패스)';
+            const statusIcon = isSuccess ? 'fa-regular fa-circle-check text-emerald-500' : 'fa-regular fa-circle-xmark text-rose-500';
+            
+            const timeFormatted = log.spentTime >= LIMIT_TIME ? '시간 초과 (5:00)' : formatSpentTime(log.spentTime);
+
+            const logItem = document.createElement('div');
+            logItem.className = 'flex items-center justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors duration-150 animate-fadeIn';
+            logItem.innerHTML = `
+                <div class="flex items-center gap-2.5">
+                    <span class="font-bold text-slate-800 text-base"># ${log.number}</span>
+                    <span class="px-2 py-0.5 rounded-md text-xs font-semibold border ${statusBg} flex items-center gap-1">
+                        <i class="${statusIcon}"></i>
+                        ${statusText}
+                    </span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="font-mono font-bold text-slate-700">${timeFormatted}</span>
+                    <span class="text-slate-400 text-xs">${log.timestamp}</span>
+                </div>
+            `;
+
+            liveLogList.insertBefore(logItem, liveLogList.firstChild);
+        }
+
+        function moveToNextQuestion() {
+            currentQuestionNum++;
+            spanCurrentQNum.textContent = currentQuestionNum;
+            startTimer();
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            playBeep('click');
+            
+            if (isPaused) {
+                pauseIconContainer.innerHTML = `<i class="fa-solid fa-play"></i>`;
+                pauseText.textContent = "계속하기";
+                timerStatusText.textContent = "일시정지됨";
+                activeBadge.classList.add('bg-amber-100', 'text-amber-800');
+                activeBadge.classList.remove('bg-emerald-100', 'text-emerald-800');
+            } else {
+                resetPauseStateUI();
+            }
+        }
+
+        function resetPauseStateUI() {
+            pauseIconContainer.innerHTML = `<i class="fa-solid fa-pause"></i>`;
+            pauseText.textContent = "일시정지";
+            timerStatusText.textContent = "진행 중";
+            activeBadge.classList.remove('bg-amber-100', 'text-amber-800');
+            activeBadge.classList.add('bg-emerald-100', 'text-emerald-800');
+        }
+
+        // --- Complete Problem Before 5 Min (오른쪽 버튼 클릭) ---
+        function completeCurrentQuestion() {
+            clearInterval(timerInterval);
+            playBeep('complete');
+
+            const spentTime = LIMIT_TIME - timeLeft;
+            logProblem(currentQuestionNum, spentTime, 'known');
+            showToast(`${currentQuestionNum}번 문제 풀이 성공! (아는 문제 기록)`, 'success');
+
+            moveToNextQuestion();
+        }
+
+        // --- Skip (Fail) Problem (새로 구현된 건너뛰기 로직) ---
+        function skipCurrentQuestion() {
+            clearInterval(timerInterval);
+            playBeep('timeout');
+
+            // 소요시간은 5분 전부가 아니라 "건너뛴 시점까지 고민한 시간" 기록
+            const spentTime = LIMIT_TIME - timeLeft;
+            logProblem(currentQuestionNum, spentTime, 'unknown');
+            showToast(`${currentQuestionNum}번 문제를 건너뛰었습니다. (모르는 문제 기록)`, 'error');
+
+            moveToNextQuestion();
+        }
+
+        // --- Session Ending & Report Rendering ---
+        function finishSession() {
+            clearInterval(timerInterval);
+            playBeep('click');
+
+            timerScreen.classList.add('hidden');
+            setupScreen.classList.add('hidden');
+            reportScreen.classList.remove('hidden');
+            activeBadge.classList.add('hidden');
+
+            renderReport();
+        }
+
+        function renderReport() {
+            const total = problemLogs.length;
+            const known = problemLogs.filter(log => log.status === 'known').length;
+            const unknown = problemLogs.filter(log => log.status === 'unknown').length;
+            
+            let avgTime = 0;
+            if (total > 0) {
+                const totalTime = problemLogs.reduce((acc, log) => acc + log.spentTime, 0);
+                avgTime = Math.round(totalTime / total);
+            }
+
+            statTotal.textContent = `${total}개`;
+            statKnown.textContent = `${known}개`;
+            statUnknown.textContent = `${unknown}개`;
+            statAvgTime.textContent = `${avgTime}초`;
+
+            recordsTbody.innerHTML = '';
+            if (problemLogs.length === 0) {
+                recordsTbody.innerHTML = `
+                    <tr class="no-records-row">
+                        <td colspan="4" class="px-6 py-8 text-center text-slate-400">
+                            <i class="fa-solid fa-folder-open text-3xl mb-2 block"></i>
+                            기록된 풀이 로그가 없습니다.
+                        </td>
+                    </tr>
+                `;
+            } else {
+                problemLogs.forEach(log => {
+                    const statusClass = log.status === 'known' 
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200' 
+                        : 'bg-rose-100 text-rose-800 border-rose-200';
+                    const statusText = log.status === 'known' ? '아는 문제' : '모르는 문제';
+                    const timeText = log.spentTime >= LIMIT_TIME ? '시간 초과 (5:00)' : `${formatTime(log.spentTime)} (${log.spentTime}초)`;
+
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-slate-50 transition-colors duration-150";
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 font-bold text-slate-900">${log.number}번</td>
+                        <td class="px-6 py-4">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${statusClass}">
+                                ${statusText}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 text-slate-700 font-medium">${timeText}</td>
+                        <td class="px-6 py-4 text-slate-400 text-xs">${log.timestamp}</td>
+                    `;
+                    recordsTbody.appendChild(tr);
+                });
+            }
+
+            buildCharts(known, unknown);
+        }
+
+        // --- Chart.js Graph Builders ---
+        function buildCharts(known, unknown) {
+            if (ratioChart) ratioChart.destroy();
+            if (timeLineChart) timeLineChart.destroy();
+
+            const ctxRatio = document.getElementById('ratioChart').getContext('2d');
+            if (known === 0 && unknown === 0) {
+                ratioChart = new Chart(ctxRatio, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['기록 없음'],
+                        datasets: [{
+                            data: [1],
+                            backgroundColor: ['#e2e8f0']
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            } else {
+                ratioChart = new Chart(ctxRatio, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['아는 문제', '모르는 문제'],
+                        datasets: [{
+                            data: [known, unknown],
+                            backgroundColor: ['#10b981', '#f43f5e'],
+                            borderWidth: 2,
+                            borderColor: '#ffffff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { font: { size: 11, weight: 'semibold' } }
+                            }
+                        },
+                        cutout: '70%'
+                    }
+                });
+            }
+
+            const ctxLine = document.getElementById('timeLineChart').getContext('2d');
+            const labels = problemLogs.map(log => `${log.number}번`);
+            const dataPoints = problemLogs.map(log => log.spentTime);
+            const borderColors = problemLogs.map(log => log.status === 'known' ? '#10b981' : '#f43f5e');
+
+            timeLineChart = new Chart(ctxLine, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '풀이 소요 시간 (초)',
+                        data: dataPoints,
+                        backgroundColor: problemLogs.map(log => log.status === 'known' ? 'rgba(16, 185, 129, 0.6)' : 'rgba(244, 63, 94, 0.6)'),
+                        borderColor: borderColors,
+                        borderWidth: 2,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 300,
+                            ticks: {
+                                stepSize: 60,
+                                callback: function(value) {
+                                    return value + '초';
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+
+        // --- Event Listeners ---
+        btnStart.addEventListener('click', () => {
+            playBeep('click');
+            const parsedStartNum = parseInt(inputStartNum.value, 10);
+            if (isNaN(parsedStartNum) || parsedStartNum < 1) {
+                showToast("올바른 문제 번호를 입력해주세요 (1 이상의 숫자).", "error");
+                return;
+            }
+
+            showLiveLog = toggleLiveLog.checked;
+
+            if (showLiveLog) {
+                liveLogBox.classList.remove('hidden');
+            } else {
+                liveLogBox.classList.add('hidden');
+            }
+
+            liveLogList.innerHTML = `
+                <div class="text-center py-6 text-slate-400 text-xs italic" id="live-log-placeholder">
+                    문제를 풀거나 초과되면 이곳에 구간 기록이 실시간으로 누적됩니다.
+                </div>
+            `;
+
+            startQuestionNum = parsedStartNum;
+            currentQuestionNum = startQuestionNum;
+            problemLogs = [];
+
+            spanCurrentQNum.textContent = currentQuestionNum;
+            spanSessionCount.textContent = 0;
+
+            setupScreen.classList.add('hidden');
+            timerScreen.classList.remove('hidden');
+            reportScreen.classList.add('hidden');
+
+            startTimer();
+            showToast("수학 풀이 타이머 세션이 시작되었습니다!", "success");
+        });
+
+        // 3. 일시정지 (가운데)
+        btnPause.addEventListener('click', togglePause);
+
+        // 4. 풀이 완료 (오른쪽)
+        btnComplete.addEventListener('click', () => {
+            if (isPaused) {
+                showToast("현재 타이머가 일시정지 상태입니다. 다시 재생 후 완료해주세요.", "error");
+                return;
+            }
+            completeCurrentQuestion();
+        });
+
+        // 2. 건너뛰기 (왼쪽 두 번째 - 새 커스텀 모달 적용)
+        btnSkip.addEventListener('click', async () => {
+            if (isPaused) {
+                showToast("현재 타이머가 일시정지 상태입니다. 다시 재생 후 건너뛰어주세요.", "error");
+                return;
+            }
+            const confirmed = await showConfirm({
+                title: "문제 건너뛰기",
+                message: `${currentQuestionNum}번 문제를 포기하고 다음 문제로 건너뛰시겠습니까? (실패한 오답으로 자동 분류 및 기록됩니다.)`,
+                type: "danger"
+            });
+            if (confirmed) {
+                skipCurrentQuestion();
+            }
+        });
+
+        // 1. 종료 및 결과 (왼쪽 첫 번째 - 새 커스텀 모달 적용)
+        btnStop.addEventListener('click', async () => {
+            const confirmed = await showConfirm({
+                title: "풀이 완료 및 분석 종료",
+                message: "정말로 진행 중인 문제 측정을 종료하고 누적 통계 분석 결과를 보시겠습니까?",
+                type: "info"
+            });
+            if (confirmed) {
+                finishSession();
+            }
+        });
+
+        btnRestart.addEventListener('click', () => {
+            playBeep('click');
+            reportScreen.classList.add('hidden');
+            setupScreen.classList.remove('hidden');
+        });
+
+        // 키보드 스페이스바 대응 (일시정지)
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && !timerScreen.classList.contains('hidden')) {
+                e.preventDefault();
+                togglePause();
+            }
+        });
+    </script>
+</body>
+</html>
